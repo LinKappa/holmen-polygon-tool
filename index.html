@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Holmen Polygon-Tool</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-extra-markers@1.2.2/dist/css/leaflet.extra-markers.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-extra-markers@1.2.2/dist/js/leaflet.extra-markers.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #1a1a2e; color: #e0e0e0; display: flex; height: 100vh; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar { width: 320px; min-width: 320px; background: #16213e; border-right: 2px solid #0f3460; display: flex; flex-direction: column; overflow: hidden; transition: width 0.3s; }
+  .sidebar.collapsed { width: 0; min-width: 0; border: none; }
+  .sidebar.collapsed .sidebar-content { display: none; }
+  .sidebar-content { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+  .sidebar-header { padding: 12px 16px; background: #0f3460; display: flex; justify-content: space-between; align-items: center; }
+  .sidebar-header h2 { font-size: 15px; color: #e94560; }
+  .sidebar-toggle { position: absolute; left: 320px; top: 50%; transform: translateY(-50%); z-index: 1000; background: #0f3460; border: none; color: #e0e0e0; padding: 8px 4px; border-radius: 0 6px 6px 0; cursor: pointer; font-size: 14px; transition: left 0.3s; }
+  .sidebar.collapsed + .main-area .sidebar-toggle { left: 0; }
+
+  /* Filter & Controls */
+  .sidebar-filters { padding: 10px 16px; border-bottom: 1px solid #0f3460; }
+  .filter-row { display: flex; gap: 6px; margin-bottom: 6px; }
+  .filter-btn { padding: 4px 10px; border: 1px solid #0f3460; background: transparent; color: #888; border-radius: 4px; cursor: pointer; font-size: 11px; transition: all 0.2s; }
+  .filter-btn.active { background: #0f3460; color: #7ec8e3; border-color: #7ec8e3; }
+  .filter-btn.tall-active { background: #c45e00; color: white; border-color: #e87800; }
+  .filter-btn.gran-active { background: #1a6b3c; color: white; border-color: #2d9d5a; }
+  .search-input { width: 100%; background: #1a1a2e; border: 1px solid #0f3460; color: #e0e0e0; padding: 6px 10px; border-radius: 4px; font-size: 12px; }
+  .search-input::placeholder { color: #555; }
+
+  /* Tract List */
+  .tract-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+  .tract-item { padding: 10px 16px; border-bottom: 1px solid rgba(15,52,96,0.5); cursor: pointer; transition: background 0.15s; }
+  .tract-item:hover { background: rgba(15,52,96,0.5); }
+  .tract-item.selected { background: rgba(233,69,96,0.15); border-left: 3px solid #e94560; }
+  .tract-name { font-size: 13px; font-weight: 600; color: #e0e0e0; display: flex; align-items: center; gap: 6px; }
+  .tract-name .species-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .tract-name .species-dot.tall { background: #e87800; }
+  .tract-name .species-dot.gran { background: #2d9d5a; }
+  .tract-name .species-dot.unknown { background: #555; }
+  .tract-meta { font-size: 11px; color: #888; margin-top: 3px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .tract-meta span { display: flex; align-items: center; gap: 3px; }
+  .tract-progress { margin-top: 5px; }
+  .progress-bar { height: 4px; background: #1a1a2e; border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 2px; transition: width 0.3s; }
+  .progress-fill.low { background: #e94560; }
+  .progress-fill.mid { background: #e87800; }
+  .progress-fill.high { background: #2d9d5a; }
+  .progress-label { font-size: 10px; color: #666; margin-top: 2px; }
+
+  /* Stats Footer */
+  .sidebar-stats { padding: 10px 16px; background: #0f3460; font-size: 11px; color: #888; border-top: 1px solid #1a1a2e; }
+  .sidebar-stats .stat-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+  .sidebar-stats .val { color: #7ec8e3; font-weight: 600; }
+
+  /* Main Area */
+  .main-area { flex: 1; display: flex; flex-direction: column; position: relative; }
+  .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: #16213e; border-bottom: 2px solid #0f3460; flex-shrink: 0; }
+  .top-bar h1 { font-size: 16px; color: #e94560; }
+  .top-bar .mode-info { font-size: 12px; color: #888; }
+  .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+  #map { flex: 1; }
+
+  /* Bottom Panel */
+  .bottom-panel { padding: 10px 16px; background: #16213e; border-top: 2px solid #0f3460; flex-shrink: 0; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; align-items: center; }
+  button { padding: 6px 12px; border: none; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s; }
+  .btn-primary { background: #0f3460; color: white; }
+  .btn-primary:hover { background: #1a4a8a; }
+  .btn-primary.active { background: #e94560; }
+  .btn-danger { background: #e94560; color: white; }
+  .btn-danger:hover { background: #ff6b81; }
+  .btn-success { background: #2d7d46; color: white; }
+  .btn-success:hover { background: #3a9d5a; }
+  .btn-purple { background: #533483; color: white; }
+  .btn-purple:hover { background: #6a42a0; }
+  .btn-copy { background: #0f3460; color: white; padding: 8px 20px; font-size: 13px; }
+  .btn-copy:hover { background: #1a4a8a; }
+  .btn-copy.copied { background: #2d7d46; }
+
+  .output-area { display: flex; gap: 8px; align-items: stretch; }
+  .output-box { flex: 1; background: #1a1a2e; border: 1px solid #0f3460; border-radius: 6px; padding: 8px 12px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px; color: #7ec8e3; min-height: 40px; word-break: break-all; line-height: 1.4; display: flex; align-items: center; }
+  .output-box.empty { color: #555; font-style: italic; }
+  .stats-bar { display: flex; gap: 12px; margin-top: 6px; font-size: 12px; color: #888; }
+  .stats-bar span { background: #1a1a2e; padding: 3px 8px; border-radius: 4px; }
+  .stats-bar .val { color: #7ec8e3; font-weight: 600; }
+  .hint { font-size: 11px; color: #444; margin-top: 4px; }
+
+  /* Coord input */
+  .coord-input { background: #1a1a2e; border: 1px solid #0f3460; color: #e0e0e0; padding: 5px 8px; border-radius: 5px; width: 160px; font-size: 12px; }
+  .coord-input::placeholder { color: #555; }
+  .trakt-input { width: 130px; }
+
+  /* Legend */
+  .legend { position: absolute; bottom: 10px; right: 10px; z-index: 800; background: rgba(22,33,62,0.92); padding: 10px 14px; border-radius: 8px; border: 1px solid #0f3460; font-size: 11px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+  /* Popup */
+  .leaflet-popup-content-wrapper { background: #16213e; color: #e0e0e0; border: 1px solid #0f3460; border-radius: 8px; }
+  .leaflet-popup-tip { background: #16213e; }
+  .leaflet-popup-content { font-size: 12px; line-height: 1.6; }
+  .popup-title { font-size: 14px; font-weight: 700; color: #e94560; margin-bottom: 6px; }
+  .popup-row { display: flex; justify-content: space-between; gap: 12px; }
+  .popup-row .label { color: #888; }
+  .popup-row .value { color: #7ec8e3; font-weight: 600; }
+  .popup-actions { margin-top: 8px; display: flex; gap: 6px; }
+  .popup-actions button { font-size: 11px; padding: 4px 8px; }
+  .popup-progress-edit { margin-top: 6px; }
+  .popup-progress-edit input[type="range"] { width: 100%; accent-color: #e94560; }
+  .popup-species-select { margin-top: 4px; }
+  .popup-species-select select { background: #1a1a2e; border: 1px solid #0f3460; color: #e0e0e0; padding: 3px 6px; border-radius: 4px; font-size: 11px; }
+
+  /* Routing panel */
+  .leaflet-routing-container { background: rgba(22,33,62,0.95) !important; color: #e0e0e0 !important; border: 1px solid #0f3460 !important; border-radius: 8px !important; font-size: 12px !important; max-height: 300px !important; overflow-y: auto !important; }
+  .leaflet-routing-alt { color: #e0e0e0 !important; }
+  .leaflet-routing-alt h2 { color: #e94560 !important; font-size: 13px !important; }
+  .leaflet-routing-alt h3 { color: #7ec8e3 !important; font-size: 12px !important; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: #1a1a2e; }
+  ::-webkit-scrollbar-thumb { background: #0f3460; border-radius: 3px; }
+
+  /* ===== MOBILE RESPONSIVE ===== */
+  @media (max-width: 768px) {
+    body { flex-direction: column; }
+
+    /* Sidebar: standardmäßig versteckt */
+    .sidebar { position: fixed; left: -320px; top: 0; bottom: 0; z-index: 2000; transition: left 0.3s; }
+    .sidebar.mobile-open { left: 0; }
+    .sidebar.collapsed { left: -320px; }
+
+    /* Overlay wenn Sidebar offen */
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1999; }
+    .sidebar-overlay.active { display: block; }
+
+    /* Main Area nimmt vollen Platz */
+    .main-area { width: 100%; }
+
+    /* Top Bar kompakt */
+    .top-bar { padding: 6px 10px; }
+    .top-bar h1 { font-size: 13px; }
+    .toolbar { gap: 4px; }
+    .toolbar button { padding: 8px 8px; font-size: 11px; min-width: 44px; min-height: 44px; }
+    .toolbar .btn-text { display: none; }
+    .mode-info { display: none; }
+
+    /* Bottom Panel gestapelt */
+    .bottom-panel { padding: 8px 10px; }
+    .controls { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+    .controls label { display: none; }
+    .coord-input { width: 100px; min-height: 40px; font-size: 14px; }
+    .trakt-input { width: 100px; }
+    .controls button { min-height: 44px; min-width: 44px; padding: 8px 10px; }
+    .output-area { flex-direction: column; }
+    .output-box { font-size: 11px; min-height: 36px; }
+    .btn-copy { min-height: 44px; }
+    .stats-bar { flex-wrap: wrap; gap: 4px; }
+    .hint { display: none; }
+
+    /* Legende kompakt */
+    .legend { bottom: auto; top: 10px; right: 10px; font-size: 10px; padding: 6px 10px; }
+
+    /* Popups mobilfreundlich */
+    .leaflet-popup-content-wrapper { max-width: 260px !important; }
+    .leaflet-popup-content { font-size: 11px; }
+    .popup-actions button { min-height: 40px; padding: 6px 10px; }
+
+    /* Touch-Targets */
+    button { min-height: 44px; }
+    .filter-btn { min-height: 36px; padding: 6px 12px; }
+    .tract-item { padding: 12px 16px; }
+
+    /* Routing Panel */
+    .leaflet-routing-container { max-width: 250px !important; font-size: 11px !important; }
+  }
+
+  @media (max-width: 480px) {
+    .top-bar h1 { font-size: 12px; }
+    .coord-input { width: 80px; }
+    .trakt-input { width: 80px; }
+    .toolbar button { padding: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Sidebar Overlay (Mobile) -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<!-- Sidebar -->
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-content">
+    <div class="sidebar-header">
+      <h2><i class="fa-solid fa-tree"></i> Trakte (27)</h2>
+      <span style="font-size:11px;color:#888;" id="visibleCount">27 sichtbar</span>
+    </div>
+    <div class="sidebar-filters">
+      <input type="text" class="search-input" id="searchInput" placeholder="Trakt suchen..." oninput="filterTracts()" />
+      <div class="filter-row" style="margin-top:6px;">
+        <button class="filter-btn active" data-filter="all" onclick="setFilter('all',this)">Alle</button>
+        <button class="filter-btn" data-filter="tall" onclick="setFilter('tall',this)"><i class="fa-solid fa-tree" style="color:#e87800;"></i> Tall</button>
+        <button class="filter-btn" data-filter="gran" onclick="setFilter('gran',this)"><i class="fa-solid fa-tree" style="color:#2d9d5a;"></i> Gran</button>
+        <button class="filter-btn" data-filter="unknown" onclick="setFilter('unknown',this)"><i class="fa-solid fa-question" style="color:#888;"></i> Offen</button>
+      </div>
+      <div class="filter-row">
+        <button class="filter-btn" data-filter="direkt" onclick="setFilter('direkt',this)"><i class="fa-solid fa-road"></i> Direktzufahrt</button>
+        <button class="filter-btn" data-filter="keine" onclick="setFilter('keine',this)"><i class="fa-solid fa-ban"></i> Keine Zufahrt</button>
+      </div>
+    </div>
+    <div class="tract-list" id="tractList"></div>
+    <div class="sidebar-stats" id="sidebarStats"></div>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main-area">
+  <div class="top-bar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="btn-primary" onclick="toggleSidebar()" title="Sidebar"><i class="fa-solid fa-bars"></i></button>
+      <h1><i class="fa-solid fa-map-location-dot"></i> Holmen Polygon-Tool</h1>
+    </div>
+    <div class="toolbar">
+      <button class="btn-primary" id="clusterBtn" onclick="toggleCluster()"><i class="fa-solid fa-circle-nodes"></i><span class="btn-text"> Cluster</span></button>
+      <button class="btn-primary" id="routeBtn" onclick="toggleRouting()"><i class="fa-solid fa-route"></i><span class="btn-text"> Route</span></button>
+      <button class="btn-primary" id="overviewBtn" onclick="showOverview()"><i class="fa-solid fa-expand"></i><span class="btn-text"> Uebersicht</span></button>
+      <span class="mode-info" id="modeInfo">Klicke auf die Karte um Polygonpunkte zu setzen</span>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <!-- Legend -->
+  <div class="legend" id="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#e87800;"></div> Tall (Kiefer)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#2d9d5a;"></div> Gran (Fichte)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#666;"></div> Noch nicht zugeordnet</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#e94560;"></div> Polygon-Punkte</div>
+    <div class="legend-item"><i class="fa-solid fa-house" style="color:#e94560;font-size:12px;width:12px;text-align:center;"></i> Home Base (Start)</div>
+  </div>
+
+  <!-- Bottom Panel -->
+  <div class="bottom-panel">
+    <div class="controls">
+      <label style="font-size:12px;color:#888;">Trakt-ID:</label>
+      <input type="text" class="coord-input trakt-input" id="traktId" placeholder="z.B. 400750572" list="traktList2" oninput="onTraktInput()" />
+      <datalist id="traktList2"></datalist>
+      <span id="traktName" style="font-size:12px;color:#7ec8e3;font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+      <input type="text" class="coord-input" id="coordSearch" placeholder="64.34, 19.43" onkeydown="if(event.key==='Enter')goToCoord()" />
+      <button class="btn-success" onclick="goToCoord()"><i class="fa-solid fa-crosshairs"></i> Springen</button>
+      <button class="btn-primary" onclick="openPDF()"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+      <button class="btn-purple" onclick="undoLast()"><i class="fa-solid fa-undo"></i> Rueckgaengig</button>
+      <button class="btn-danger" onclick="clearAll()"><i class="fa-solid fa-trash"></i> Polygon loeschen</button>
+    </div>
+    <div class="output-area">
+      <div class="output-box empty" id="output">Setze mindestens 3 Punkte auf der Karte...</div>
+      <button class="btn-copy" id="copyBtn" onclick="copyCommand()"><i class="fa-solid fa-copy"></i> Kopieren</button>
+    </div>
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="hint">Tipp: Klick auf Karte = Polygon-Punkt | Klick auf Marker = Trakt-Info | Rechtsklick auf Polygon-Punkt = entfernen</div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// TRAKT-DATEN (aus Google Sheet "Holmen")
+// ============================================================
+const TRAKTE = {
+  "303628357": {
+    name: "Nilsmyran", lat: 65.051626, lon: 19.143502,
+    area: 2.7, plants: 6480, tall: 0, gran: 6480, species: "gran",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld SO",
+    owner: "Holmen Skog AB Region Nord", grundstueck: "BOMARSUND 2:1",
+    prodledare: "Gunnar Lindstr\u00f6m", prodtel: "070-5129869",
+    kommentar: "Einschlag an Kahlschlag",
+    progress: 0, pdfDrive: "1AoO8Lh4q3TnRf3h7GQUsglRP8GJte9zB"
+  },
+  "303803176": {
+    name: "S Lidbr\u00e4nna", lat: 64.972167, lon: 19.320008,
+    area: 4.2, plants: 7980, tall: 7980, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld NO",
+    owner: "Holmen Skog AB Region Nord", grundstueck: "GISSTR\u00c4SK 4:1",
+    prodledare: "Gunnar Lindstr\u00f6m", prodtel: "070-5129869",
+    kommentar: "",
+    progress: 0, pdfDrive: "1n2Ff4s4hYWRW-mGQ3XFS4lNnxMPYyfO9"
+  },
+  "400720337": {
+    name: "Brattmyran", lat: 64.578156, lon: 19.673077,
+    area: 16.08, plants: 30552, tall: 30552, gran: 0, species: "tall",
+    access: "Keine Direktzufahrt", slope: "Flach \u00b7 Feld N",
+    owner: "Holmen Skog AB Region Nord", grundstueck: "R\u00d6B\u00c4CK 49:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "R\u00fccksicht auf Moor & begradigten Bach. Gerne einen Teil Fichte entnehmen",
+    progress: 0, pdfDrive: "1LN18qAOFQ3IE44wNhKPqSFFpyksYSD79"
+  },
+  "400728592": {
+    name: "PL S\u00f6der\u00e5sbacken", lat: 64.289282, lon: 18.774179,
+    area: 8.47, plants: 17787, tall: 17787, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld S",
+    owner: "", grundstueck: "S\u00d6DER\u00c5S 1:3",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1PTnBGXUxnZZcPNDhNGOASlSKLIEodTGv"
+  },
+  "400729489": {
+    name: "V Bergn\u00e4s", lat: 64.857595, lon: 17.384237,
+    area: 6.96, plants: 14616, tall: 14616, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld SW",
+    owner: "Holmen Skog AB Region Nord", grundstueck: "PAUTR\u00c4SKSSKOGEN 1:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1wLzOOgCBU2vAJcpbnwnhQrjavKcdPiaG"
+  },
+  "400729937": {
+    name: "Rudtj\u00e4rnen", lat: 64.715488, lon: 19.350312,
+    area: 1.92, plants: 4032, tall: 4032, gran: 0, species: "tall",
+    access: "Keine Direktzufahrt", slope: "Mittel \u00b7 Feld O",
+    owner: "Holmen Skog AB Region Nord", grundstueck: "\u00d6STANSJ\u00d6 3:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1XCORNtz0Rs7cYlGeRlknSeUARa47X3Fr"
+  },
+  "400737102": {
+    name: "Flarkmyran", lat: 64.777013, lon: 19.333433,
+    area: 7.34, plants: 15414, tall: 0, gran: 15414, species: "gran",
+    access: "Direktzufahrt", slope: "Flach \u00b7 Feld O",
+    owner: "", grundstueck: "KALJELIDEN 2:1",
+    prodledare: "Gunnar Lindstr\u00f6m", prodtel: "070-5129869",
+    kommentar: "Keine Pflanzung",
+    progress: 0, pdfDrive: "1N_9Jp1V3pEwxJSv52C4M3KLdjim6iUdd"
+  },
+  "400739876": {
+    name: "Granberg", lat: 64.486804, lon: 18.15768,
+    area: 4.35, plants: 9135, tall: 6846, gran: 2289, species: "tall",
+    access: "Keine Direktzufahrt", slope: "Steil \u00b7 Feld NO",
+    owner: "Holmen AB", grundstueck: "V\u00c4GSELESKOGEN 1:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "11EUZa_sc6__wlvFHD-aizjlOOjxZjj4U"
+  },
+  "400743503": {
+    name: "Arvb\u00f6jernv\u00e4gen plantering", lat: 64.458732, lon: 19.276004,
+    area: 3.68, plants: 8464, tall: 8464, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld W",
+    owner: "Holmen AB", grundstueck: "EKORRSELE 2:26",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "Graben | Graben/Bach im Stra\u00dfengraben",
+    progress: 0, pdfDrive: "1Pk-JiRdYgSydx7Q6bkbSShnrwxsVMN-O"
+  },
+  "400746854": {
+    name: "V\u00e4st V\u00e5rtr\u00e4skv", lat: 64.502623, lon: 18.48049,
+    area: 0.91, plants: 1638, tall: 1638, gran: 0, species: "tall",
+    access: "Keine Direktzufahrt", slope: "Flach \u00b7 Feld NW",
+    owner: "Holmen AB", grundstueck: "BRATTFORSSKOGEN 1:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1ZqTPvex8LSd-wfClRKtWG8RKfcqqlYKV"
+  },
+  "400746859": {
+    name: "\u00d6st V\u00e5rtr\u00e4skv", lat: 64.502588, lon: 18.480464,
+    area: 1.15, plants: 2415, tall: 0, gran: 2415, species: "gran",
+    access: "Keine Direktzufahrt", slope: "Flach \u00b7 Feld N",
+    owner: "Holmen AB", grundstueck: "BRATTFORSSKOGEN 1:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1k_VAbQkOUUw9_8GgIcat2NFK0clzzdLC"
+  },
+  "400749048": {
+    name: "Krokmoren", lat: 64.968217, lon: 19.36947,
+    area: 11.74, plants: 27002, tall: 24302, gran: 2700, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld SO",
+    owner: "", grundstueck: "GISSTR\u00c4SK 4:1",
+    prodledare: "Gunnar Lindstr\u00f6m", prodtel: "070-5129869",
+    kommentar: "Pflanzung Fichte | Schulweg",
+    progress: 0, pdfDrive: "1XEKkBuqGlLhnh4Cp4PH0TbnuKtAmSVUl"
+  },
+  "400750572": {
+    name: "Surk\u00e4len Gammelst\u00e4llet", lat: 64.34089, lon: 19.443253,
+    area: 24.82, plants: 57086, tall: 0, gran: 57086, species: "gran",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld NW",
+    owner: "Holmen AB", grundstueck: "EDLUNDA 2:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "Fichte aus Baumgruppe entnehmen | Windwurf | Kulturrest? | Mondf\u00e4lle",
+    progress: 0, pdfDrive: "1RTW04GMSUGjLFjWqkKD3eayhBOwlvb9L"
+  },
+  "400750693": {
+    name: "R\u00d6DINGTR\u00c4SKBERGET", lat: 64.450585, lon: 18.49805,
+    area: 4.85, plants: 10185, tall: 10185, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld SW",
+    owner: "Holmen AB", grundstueck: "R\u00d6DINGTR\u00c4SKSKOGEN 1:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "Basisweg f\u00fcr Maschinenbahnhof",
+    progress: 0, pdfDrive: "1BDL5VfPwjT0zkL46_Ogk7cWqxFJkEWLP"
+  },
+  "400754067": {
+    name: "\u00d6 Erik-Pers myran", lat: 64.209999, lon: 18.718234,
+    area: 9.11, plants: 16398, tall: 16398, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld NW",
+    owner: "Holmen AB", grundstueck: "GUSTAVSBERG 1:3",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1e6Io59O_AffkAqpz14fwiORiGea905Og"
+  },
+  "400760956": {
+    name: "Nord Tv\u00e4rliden Plant", lat: 64.931144, lon: 19.275037,
+    area: 7.83, plants: 16443, tall: 0, gran: 16443, species: "gran",
+    access: "Keine Direktzufahrt", slope: "Mittel \u00b7 Feld W",
+    owner: "Holmen AB", grundstueck: "KVAMMARN\u00c4S 1:17",
+    prodledare: "Gunnar Lindstr\u00f6m", prodtel: "070-5129869",
+    kommentar: "",
+    progress: 0, pdfDrive: "1Qn2rNnNMqq2_agEPtHzu5UZS6S3xxgkG"
+  },
+  "400761300": {
+    name: "R\u00e5lidberget 2", lat: 64.489262, lon: 18.585648,
+    area: 1.9, plants: 4370, tall: 0, gran: 4370, species: "gran",
+    access: "Keine Direktzufahrt", slope: "Mittel \u00b7 Feld NW",
+    owner: "Holmen AB", grundstueck: "KNAFTSKOGEN 2:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1jn0yIxBVUO01I5SyYGd9QDHA2twAJ_M1"
+  },
+  "400761362": {
+    name: "Knaftmasten", lat: 64.478931, lon: 18.585231,
+    area: 1.47, plants: 3087, tall: 0, gran: 3087, species: "gran",
+    access: "Keine Direktzufahrt", slope: "Mittel \u00b7 Feld N",
+    owner: "Holmen AB", grundstueck: "KNAFTSKOGEN 2:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "Televerket-Mast | Telefonmast",
+    progress: 0, pdfDrive: "1XITD0-yqVhoYcSlT9BBS85Eji0L4D-vm"
+  },
+  "400761520": {
+    name: "\u00d6 N\u00e4stj\u00e4rn", lat: 64.145267, lon: 18.811017,
+    area: 5.26, plants: 11046, tall: 11046, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Flach \u00b7 Feld N",
+    owner: "Holmen AB", grundstueck: "\u00d6RTR\u00c4SK 57:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "Schranke ist gesperrt | Gr\u00f6nnis Pflanzung",
+    progress: 0, pdfDrive: "1UoEWDY8B51UpxvTWi_34NU9oHx-4uLj2"
+  },
+  "400762052": {
+    name: "Rislidmyran SK Plant", lat: 64.930595, lon: 19.300334,
+    area: 1.2, plants: 2520, tall: 0, gran: 2520, species: "gran",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld NO",
+    owner: "Holmen AB", grundstueck: "R\u00c5LIDEN 1:4",
+    prodledare: "Gunnar Lindstr\u00f6m", prodtel: "070-5129869",
+    kommentar: "",
+    progress: 0, pdfDrive: "10FH_-RwCp6zBTdBUWHYwV_AJAM7y-IZ8"
+  },
+  "400762122": {
+    name: "\u00d6 Fredrikshall", lat: 64.439051, lon: 18.427122,
+    area: 18.42, plants: 38682, tall: 38682, gran: 0, species: "tall",
+    access: "Keine Direktzufahrt", slope: "Mittel \u00b7 Feld SW",
+    owner: "Holmen AB", grundstueck: "FREDRIKSHALL 1:3",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1c-MTDoZSmqWWP0ss4uUZeObi6EyNucNh"
+  },
+  "400762369": {
+    name: "Svartliden", lat: 64.185828, lon: 18.65463,
+    area: 4.25, plants: 8925, tall: 0, gran: 8925, species: "gran",
+    access: "Keine Direktzufahrt", slope: "Mittel \u00b7 Feld SO",
+    owner: "Holmen AB", grundstueck: "VARGTR\u00c4SKSKOGEN 2:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "18bDYOzhbIOXNmIdKfmHmXONQ4B2Balht"
+  },
+  "400762584": {
+    name: "Vinterv\u00e4g S\u00f6rtr\u00e4skkalven", lat: 64.654428, lon: 18.063209,
+    area: 8.42, plants: 15156, tall: 15156, gran: 0, species: "tall",
+    access: "Keine Direktzufahrt", slope: "Flach \u00b7 Feld NW",
+    owner: "Holmen AB", grundstueck: "\u00d6RAVASKOGEN 1:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "",
+    progress: 0, pdfDrive: "1tkTOH3rRr2uj6oSUti3bktUFDCYvRJru"
+  },
+  "400762619": {
+    name: "Vinterv\u00e4g Erlandstr\u00e4skb\u00e4cken 1", lat: 64.669943, lon: 17.932812,
+    area: 6.58, plants: 13818, tall: 13818, gran: 0, species: "tall",
+    access: "Direktzufahrt", slope: "Flach \u00b7 Feld SW",
+    owner: "Holmen AB", grundstueck: "VINLIDSKOGEN 1:3",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "Erschlie\u00dfungsweg",
+    progress: 0, pdfDrive: "1jQDw-VLsqezDh4dS8GxdAdy29Q66F_mD"
+  },
+  "400762945": {
+    name: "F\u00e4llb\u00e4ck barmark", lat: 64.323808, lon: 19.41801,
+    area: 23.75, plants: 49875, tall: 0, gran: 49875, species: "gran",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld NW",
+    owner: "Holmen AB", grundstueck: "EDLUNDA 2:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "R\u00fccksicht auf fr\u00fcher hinterlassene Schutzstrukturen!",
+    progress: 0, pdfDrive: "1qEcFaHYMvoG9I0ub1-C8rwgXPWmcuP5Y"
+  },
+  "400763161": {
+    name: "Janpettersmyran", lat: 64.913425, lon: 19.226664,
+    area: 20.14, plants: 42294, tall: 0, gran: 42294, species: "gran",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld NO",
+    owner: "Holmen AB", grundstueck: "ANDERSTJ\u00c4RN 1:3",
+    prodledare: "Gunnar Lindstr\u00f6m", prodtel: "070-5129869",
+    kommentar: "",
+    progress: 0, pdfDrive: "1COeBCqGR5E2C_N2_PIT-qT6_Ld7Z8M2b"
+  },
+  "400764077": {
+    name: "Kotj\u00e4rnb\u00e4cken", lat: 64.301627, lon: 19.354262,
+    area: 10.6, plants: 22260, tall: 12663, gran: 9597, species: "tall",
+    access: "Direktzufahrt", slope: "Mittel \u00b7 Feld W",
+    owner: "Holmen AB", grundstueck: "SPARRS\u00c4TRA 3:1",
+    prodledare: "Melker F", prodtel: "070-2299440",
+    kommentar: "Diese zwei Basiswegsvorschl\u00e4ge ignorieren",
+    progress: 0, pdfDrive: "1Gvek0-6qOhcqbyVlAuinkN4rLo2xBwIt"
+  }
+};
+
+// Load saved progress/species from localStorage
+function loadSavedData() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('holmen_trakte_data') || '{}');
+    for (const [id, data] of Object.entries(saved)) {
+      if (TRAKTE[id]) {
+        if (data.progress !== undefined) TRAKTE[id].progress = data.progress;
+        if (data.species !== undefined) TRAKTE[id].species = data.species;
+        if (data.tall !== undefined) TRAKTE[id].tall = data.tall;
+        if (data.gran !== undefined) TRAKTE[id].gran = data.gran;
+      }
+    }
+  } catch(e) {}
+}
+
+function saveData() {
+  const data = {};
+  for (const [id, t] of Object.entries(TRAKTE)) {
+    data[id] = { progress: t.progress, species: t.species, tall: t.tall, gran: t.gran };
+  }
+  localStorage.setItem('holmen_trakte_data', JSON.stringify(data));
+}
+
+loadSavedData();
+
+// ============================================================
+// HOME BASE
+// ============================================================
+const HOME_BASE = { lat: 64.686826, lon: 19.465302, name: "Home Base (Startpunkt)" };
+
+// ============================================================
+// MAP SETUP
+// ============================================================
+const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Esri Satellite', maxZoom: 19
+});
+const topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+  attribution: 'OpenTopoMap', maxZoom: 17
+});
+const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: 'OpenStreetMap', maxZoom: 19
+});
+
+const map = L.map('map', { layers: [satLayer] }).setView([64.5, 18.8], 7);
+L.control.layers({ 'Satellit': satLayer, 'Topo': topoLayer, 'Strasse': osmLayer }).addTo(map);
+
+// Home Base Marker
+const homeMarker = L.marker([HOME_BASE.lat, HOME_BASE.lon], {
+  icon: L.ExtraMarkers.icon({
+    icon: 'fa-house',
+    markerColor: 'red',
+    shape: 'star',
+    prefix: 'fa',
+    iconColor: '#fff'
+  }),
+  zIndexOffset: 1000
+}).addTo(map);
+homeMarker.bindPopup(`<div class="popup-title"><i class="fa-solid fa-house"></i> ${HOME_BASE.name}</div><div class="popup-row"><span class="label">Koordinaten:</span><span class="value">${HOME_BASE.lat}, ${HOME_BASE.lon}</span></div><div class="popup-actions"><button class="btn-success" onclick="startRouteFromHome()"><i class="fa-solid fa-route"></i> Route von hier starten</button></div>`, { maxWidth: 300 });
+homeMarker.bindTooltip('<b>Home Base</b><br>Startpunkt fuer Routen', { direction: 'top', offset: [0, -30] });
+
+function startRouteFromHome() {
+  routingMode = true;
+  document.getElementById('routeBtn').classList.add('active');
+  document.getElementById('modeInfo').textContent = 'ROUTEN-MODUS: Klicke Trakte an um Route zu planen';
+  document.getElementById('modeInfo').style.color = '#e94560';
+  routeWaypoints = [{ lat: HOME_BASE.lat, lon: HOME_BASE.lon, name: HOME_BASE.name }];
+  map.closePopup();
+}
+
+// ============================================================
+// MARKER CREATION
+// ============================================================
+let traktMarkers = {};
+let markerClusterGroup = L.markerClusterGroup({
+  maxClusterRadius: 60,
+  spiderfyOnMaxZoom: true,
+  showCoverageOnHover: true,
+  iconCreateFunction: function(cluster) {
+    const count = cluster.getChildCount();
+    let size = 'small';
+    if (count > 10) size = 'medium';
+    if (count > 20) size = 'large';
+    return L.divIcon({
+      html: `<div style="background:rgba(233,69,96,0.85);color:white;border-radius:50%;width:${size==='large'?50:size==='medium'?40:32}px;height:${size==='large'?50:size==='medium'?40:32}px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${size==='large'?16:size==='medium'?14:12}px;border:3px solid rgba(255,255,255,0.5);box-shadow:0 2px 8px rgba(0,0,0,0.4);">${count}</div>`,
+      className: '',
+      iconSize: L.point(size==='large'?50:size==='medium'?40:32, size==='large'?50:size==='medium'?40:32)
+    });
+  }
+});
+let directLayer = L.layerGroup();
+let clusterMode = false;
+
+function getMarkerIcon(species, progress) {
+  let markerColor, markerIcon, iconColor;
+  if (species === 'tall') {
+    markerColor = 'orange-dark';
+    markerIcon = 'fa-tree';
+    iconColor = '#fff';
+  } else if (species === 'gran') {
+    markerColor = 'green-dark';
+    markerIcon = 'fa-tree';
+    iconColor = '#fff';
+  } else {
+    markerColor = 'blue';
+    markerIcon = 'fa-question';
+    iconColor = '#fff';
+  }
+  return L.ExtraMarkers.icon({
+    icon: markerIcon,
+    markerColor: markerColor,
+    shape: 'square',
+    prefix: 'fa',
+    iconColor: iconColor,
+    number: progress > 0 ? progress + '%' : ''
+  });
+}
+
+function createPopupContent(id, trakt) {
+  const speciesLabel = trakt.species === 'tall' ? 'Tall (Kiefer)' : trakt.species === 'gran' ? 'Gran (Fichte)' : 'Nicht zugeordnet';
+  const accessIcon = trakt.access === 'Direktzufahrt' ? '<i class="fa-solid fa-check" style="color:#2d9d5a;"></i>' : '<i class="fa-solid fa-xmark" style="color:#e94560;"></i>';
+  const progressClass = trakt.progress < 30 ? 'low' : trakt.progress < 70 ? 'mid' : 'high';
+  const tallInfo = trakt.tall > 0 ? `<div class="popup-row"><span class="label">Tall:</span><span class="value">${trakt.tall.toLocaleString('de-DE')}</span></div>` : '';
+  const granInfo = trakt.gran > 0 ? `<div class="popup-row"><span class="label">Gran:</span><span class="value">${trakt.gran.toLocaleString('de-DE')}</span></div>` : '';
+
+  return `
+    <div class="popup-title">${trakt.name}</div>
+    <div class="popup-row"><span class="label">ID:</span><span class="value">${id}</span></div>
+    <div class="popup-row"><span class="label">Grundst\u00fcck:</span><span class="value">${trakt.grundstueck}</span></div>
+    <div class="popup-row"><span class="label">Fl\u00e4che:</span><span class="value">${trakt.area} ha</span></div>
+    <div class="popup-row"><span class="label">Pflanzen:</span><span class="value">${trakt.plants.toLocaleString('de-DE')}</span></div>
+    ${tallInfo}${granInfo}
+    <div class="popup-row"><span class="label">Baumart:</span><span class="value">${speciesLabel}</span></div>
+    <div class="popup-row"><span class="label">Zufahrt:</span><span class="value">${accessIcon} ${trakt.access}</span></div>
+    <div class="popup-row"><span class="label">Hangneigung:</span><span class="value">${trakt.slope}</span></div>
+    ${trakt.kommentar ? `<div style="margin-top:6px;padding:4px 6px;background:rgba(15,52,96,0.5);border-radius:4px;font-size:11px;color:#aaa;"><i class="fa-solid fa-comment"></i> ${trakt.kommentar}</div>` : ''}
+    <div class="popup-progress-edit">
+      <label style="font-size:11px;color:#888;">Fortschritt: <span id="prog-val-${id}">${trakt.progress}%</span></label>
+      <input type="range" min="0" max="100" step="5" value="${trakt.progress}" oninput="updateProgress('${id}', this.value)" />
+    </div>
+    <div class="popup-species-select">
+      <label style="font-size:11px;color:#888;">Baumart: </label>
+      <select onchange="updateSpecies('${id}', this.value)">
+        <option value="unknown" ${trakt.species==='unknown'?'selected':''}>-- W\u00e4hlen --</option>
+        <option value="tall" ${trakt.species==='tall'?'selected':''}>Tall (Kiefer)</option>
+        <option value="gran" ${trakt.species==='gran'?'selected':''}>Gran (Fichte)</option>
+      </select>
+    </div>
+    <div class="popup-actions">
+      <button class="btn-primary" onclick="window.open('https://drive.google.com/file/d/${trakt.pdfDrive}/view','_blank')"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+      <button class="btn-primary" onclick="window.open('https://www.google.com/maps?q=${trakt.lat},${trakt.lon}','_blank')"><i class="fa-solid fa-map"></i> Maps</button>
+      <button class="btn-success" onclick="startRouteTo('${id}')"><i class="fa-solid fa-route"></i> Route</button>
+    </div>
+  `;
+}
+
+function createAllMarkers() {
+  directLayer.clearLayers();
+  markerClusterGroup.clearLayers();
+  traktMarkers = {};
+
+  for (const [id, trakt] of Object.entries(TRAKTE)) {
+    const icon = getMarkerIcon(trakt.species, trakt.progress);
+    const marker = L.marker([trakt.lat, trakt.lon], { icon: icon });
+    marker.bindPopup(() => createPopupContent(id, trakt), { maxWidth: 320, minWidth: 260 });
+
+    // Tooltip with key info
+    const tooltipText = `<b>${trakt.name}</b><br>${trakt.plants.toLocaleString('de-DE')} Pfl. | ${trakt.area} ha | ${trakt.progress}%`;
+    marker.bindTooltip(tooltipText, { direction: 'top', offset: [0, -30] });
+
+    traktMarkers[id] = marker;
+    directLayer.addLayer(marker);
+    markerClusterGroup.addLayer(marker);
+  }
+
+  if (clusterMode) {
+    map.removeLayer(directLayer);
+    map.addLayer(markerClusterGroup);
+  } else {
+    map.removeLayer(markerClusterGroup);
+    map.addLayer(directLayer);
+  }
+}
+
+function updateProgress(id, value) {
+  TRAKTE[id].progress = parseInt(value);
+  document.getElementById(`prog-val-${id}`).textContent = value + '%';
+  saveData();
+  refreshMarker(id);
+  renderTractList();
+}
+
+function updateSpecies(id, value) {
+  TRAKTE[id].species = value;
+  saveData();
+  refreshMarker(id);
+  renderTractList();
+}
+
+function refreshMarker(id) {
+  const trakt = TRAKTE[id];
+  const icon = getMarkerIcon(trakt.species, trakt.progress);
+  traktMarkers[id].setIcon(icon);
+}
+
+// ============================================================
+// SIDEBAR
+// ============================================================
+let activeFilter = 'all';
+let selectedTraktId = null;
+
+function setFilter(filter, btn) {
+  activeFilter = filter;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active','tall-active','gran-active'));
+  if (filter === 'tall') btn.classList.add('tall-active');
+  else if (filter === 'gran') btn.classList.add('gran-active');
+  else btn.classList.add('active');
+  filterTracts();
+}
+
+function filterTracts() {
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  const items = document.querySelectorAll('.tract-item');
+  let visible = 0;
+
+  items.forEach(item => {
+    const id = item.dataset.id;
+    const trakt = TRAKTE[id];
+    let show = true;
+
+    // Search filter
+    if (search && !trakt.name.toLowerCase().includes(search) && !id.includes(search)) {
+      show = false;
+    }
+
+    // Species/access filter
+    if (activeFilter === 'tall' && trakt.species !== 'tall') show = false;
+    if (activeFilter === 'gran' && trakt.species !== 'gran') show = false;
+    if (activeFilter === 'unknown' && trakt.species !== 'unknown') show = false;
+    if (activeFilter === 'direkt' && trakt.access !== 'Direktzufahrt') show = false;
+    if (activeFilter === 'keine' && trakt.access === 'Direktzufahrt') show = false;
+
+    item.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+
+  document.getElementById('visibleCount').textContent = `${visible} sichtbar`;
+}
+
+function renderTractList() {
+  const list = document.getElementById('tractList');
+  list.innerHTML = '';
+
+  // Sort by name
+  const sorted = Object.entries(TRAKTE).sort((a, b) => a[1].name.localeCompare(b[1].name));
+
+  for (const [id, trakt] of sorted) {
+    const progressClass = trakt.progress < 30 ? 'low' : trakt.progress < 70 ? 'mid' : 'high';
+    const accessIcon = trakt.access === 'Direktzufahrt' ? '<i class="fa-solid fa-road" style="color:#2d9d5a;"></i>' : '<i class="fa-solid fa-ban" style="color:#e94560;"></i>';
+    const item = document.createElement('div');
+    item.className = `tract-item${selectedTraktId === id ? ' selected' : ''}`;
+    item.dataset.id = id;
+    item.innerHTML = `
+      <div class="tract-name">
+        <span class="species-dot ${trakt.species}"></span>
+        ${trakt.name}
+      </div>
+      <div class="tract-meta">
+        <span><i class="fa-solid fa-seedling"></i> ${trakt.plants.toLocaleString('de-DE')}</span>
+        <span><i class="fa-solid fa-ruler-combined"></i> ${trakt.area} ha</span>
+        <span>${accessIcon}</span>
+        <span>${trakt.slope.split(' ')[0]}</span>
+      </div>
+      <div class="tract-progress">
+        <div class="progress-bar"><div class="progress-fill ${progressClass}" style="width:${trakt.progress}%"></div></div>
+        <div class="progress-label">${trakt.progress}% abgeschlossen</div>
+      </div>
+    `;
+    item.onclick = () => selectTract(id);
+    list.appendChild(item);
+  }
+
+  updateSidebarStats();
+  filterTracts();
+}
+
+function selectTract(id) {
+  selectedTraktId = id;
+  const trakt = TRAKTE[id];
+  document.getElementById('traktId').value = id;
+  document.getElementById('traktName').textContent = trakt.name;
+  map.setView([trakt.lat, trakt.lon], 14);
+  traktMarkers[id].openPopup();
+  renderTractList();
+  if (window.innerWidth <= 768) closeSidebar();
+}
+
+function updateSidebarStats() {
+  const stats = document.getElementById('sidebarStats');
+  const all = Object.values(TRAKTE);
+  const totalPlants = all.reduce((s, t) => s + t.plants, 0);
+  const totalArea = all.reduce((s, t) => s + t.area, 0);
+  const avgProgress = Math.round(all.reduce((s, t) => s + t.progress, 0) / all.length);
+  const tallCount = all.filter(t => t.species === 'tall').length;
+  const granCount = all.filter(t => t.species === 'gran').length;
+  const unknownCount = all.filter(t => t.species === 'unknown').length;
+
+  stats.innerHTML = `
+    <div class="stat-row"><span>Gesamt Pflanzen:</span><span class="val">${totalPlants.toLocaleString('de-DE')}</span></div>
+    <div class="stat-row"><span>Gesamt Fl\u00e4che:</span><span class="val">${totalArea.toFixed(1)} ha</span></div>
+    <div class="stat-row"><span>Durchschn. Fortschritt:</span><span class="val">${avgProgress}%</span></div>
+    <div class="stat-row"><span>Tall / Gran / Offen:</span><span class="val">${tallCount} / ${granCount} / ${unknownCount}</span></div>
+  `;
+}
+
+// ============================================================
+// ROUTING
+// ============================================================
+let routingMode = false;
+let routingControl = null;
+let routeWaypoints = [];
+
+function toggleRouting() {
+  routingMode = !routingMode;
+  const btn = document.getElementById('routeBtn');
+  if (routingMode) {
+    btn.classList.add('active');
+    document.getElementById('modeInfo').textContent = 'ROUTEN-MODUS: Klicke Trakte an um Route zu planen. Klick auf Karte = Zwischenstopp.';
+    document.getElementById('modeInfo').style.color = '#e94560';
+  } else {
+    btn.classList.remove('active');
+    document.getElementById('modeInfo').textContent = 'Klicke auf die Karte um Polygonpunkte zu setzen';
+    document.getElementById('modeInfo').style.color = '#888';
+    clearRoute();
+  }
+}
+
+function startRouteTo(id) {
+  const trakt = TRAKTE[id];
+  if (!routingMode) {
+    routingMode = true;
+    document.getElementById('routeBtn').classList.add('active');
+    document.getElementById('modeInfo').textContent = 'ROUTEN-MODUS aktiv';
+    document.getElementById('modeInfo').style.color = '#e94560';
+  }
+  addRouteWaypoint(trakt.lat, trakt.lon, trakt.name);
+}
+
+function addRouteWaypoint(lat, lon, name) {
+  routeWaypoints.push({ lat, lon, name: name || `${lat.toFixed(4)}, ${lon.toFixed(4)}` });
+  updateRoute();
+}
+
+function updateRoute() {
+  if (routeWaypoints.length < 2) return;
+  if (routingControl) map.removeControl(routingControl);
+
+  routingControl = L.Routing.control({
+    waypoints: routeWaypoints.map(w => L.latLng(w.lat, w.lon)),
+    routeWhileDragging: true,
+    lineOptions: { styles: [{ color: '#e94560', weight: 4, opacity: 0.8 }] },
+    createMarker: function(i, wp) {
+      return L.marker(wp.latLng, {
+        icon: L.ExtraMarkers.icon({
+          icon: 'fa-flag',
+          markerColor: i === 0 ? 'green' : i === routeWaypoints.length - 1 ? 'red' : 'yellow',
+          shape: 'circle',
+          prefix: 'fa',
+          iconColor: '#fff',
+          number: i + 1
+        })
+      });
+    },
+    show: true,
+    addWaypoints: true,
+    fitSelectedRoutes: true
+  }).addTo(map);
+}
+
+function clearRoute() {
+  if (routingControl) {
+    map.removeControl(routingControl);
+    routingControl = null;
+  }
+  routeWaypoints = [];
+}
+
+// ============================================================
+// CLUSTER
+// ============================================================
+function toggleCluster() {
+  clusterMode = !clusterMode;
+  const btn = document.getElementById('clusterBtn');
+  if (clusterMode) {
+    btn.classList.add('active');
+    map.removeLayer(directLayer);
+    map.addLayer(markerClusterGroup);
+  } else {
+    btn.classList.remove('active');
+    map.removeLayer(markerClusterGroup);
+    map.addLayer(directLayer);
+  }
+}
+
+// ============================================================
+// POLYGON TOOL (original functionality preserved)
+// ============================================================
+let points = [];
+let polyMarkers = [];
+let polygon = null;
+
+map.on('click', function(e) {
+  if (routingMode) {
+    addRouteWaypoint(e.latlng.lat, e.latlng.lng);
+    return;
+  }
+  addPoint(e.latlng.lat, e.latlng.lng);
+});
+
+function addPoint(lat, lng) {
+  const idx = points.length;
+  points.push([lat, lng]);
+
+  const marker = L.circleMarker([lat, lng], {
+    radius: 7, color: '#e94560', fillColor: '#e94560', fillOpacity: 0.8, weight: 2
+  }).addTo(map);
+  marker.bindTooltip(`P${idx + 1}: ${lat.toFixed(6)}, ${lng.toFixed(6)}`, { permanent: false });
+  marker.on('contextmenu', function(e) {
+    L.DomEvent.stopPropagation(e);
+    removePoint(idx);
+  });
+  polyMarkers.push(marker);
+  updatePolygon();
+  updateOutput();
+}
+
+function removePoint(idx) {
+  map.removeLayer(polyMarkers[idx]);
+  points.splice(idx, 1);
+  polyMarkers.splice(idx, 1);
+  polyMarkers.forEach((m, i) => {
+    m.unbindTooltip();
+    m.bindTooltip(`P${i + 1}: ${points[i][0].toFixed(6)}, ${points[i][1].toFixed(6)}`, { permanent: false });
+  });
+  updatePolygon();
+  updateOutput();
+}
+
+function undoLast() {
+  if (points.length === 0) return;
+  map.removeLayer(polyMarkers[polyMarkers.length - 1]);
+  points.pop();
+  polyMarkers.pop();
+  updatePolygon();
+  updateOutput();
+}
+
+function clearAll() {
+  polyMarkers.forEach(m => map.removeLayer(m));
+  if (polygon) map.removeLayer(polygon);
+  points = [];
+  polyMarkers = [];
+  polygon = null;
+  updateOutput();
+}
+
+function updatePolygon() {
+  if (polygon) map.removeLayer(polygon);
+  if (points.length >= 3) {
+    polygon = L.polygon(points, { color: '#e94560', fillColor: '#e94560', fillOpacity: 0.15, weight: 2 }).addTo(map);
+  }
+}
+
+function updateOutput() {
+  const output = document.getElementById('output');
+  const statsBar = document.getElementById('statsBar');
+  if (points.length < 3) {
+    output.textContent = `Setze mindestens 3 Punkte auf der Karte... (${points.length}/3)`;
+    output.classList.add('empty');
+    statsBar.innerHTML = '';
+  } else {
+    output.classList.remove('empty');
+    const traktId = document.getElementById('traktId').value || 'TRAKT_ID';
+    const coordStr = points.map(p => `${p[0].toFixed(6)},${p[1].toFixed(6)}`).join(';');
+    output.textContent = `conda run -n geo python ~/.claude/scripts/holmen_slope.py ${traktId} --polygon "${coordStr}" --heatmap ~/Desktop/Holmen\\ PDFs/${traktId}_heatmap.png --json`;
+    const area = calcArea(points);
+    statsBar.innerHTML = `<span>Punkte: <span class="val">${points.length}</span></span><span>Fl\u00e4che: <span class="val">~${area.toFixed(1)} ha</span></span>`;
+  }
+}
+
+function calcArea(pts) {
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  let area = 0;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    area += (toRad(pts[j][1]) - toRad(pts[i][1])) * (2 + Math.sin(toRad(pts[i][0])) + Math.sin(toRad(pts[j][0])));
+  }
+  return Math.abs(area) * R * R / 2 / 10000;
+}
+
+function copyCommand() {
+  if (points.length < 3) return;
+  const output = document.getElementById('output');
+  navigator.clipboard.writeText(output.textContent).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.innerHTML = '<i class="fa-solid fa-check"></i> Kopiert!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.innerHTML = '<i class="fa-solid fa-copy"></i> Kopieren'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function goToCoord() {
+  const input = document.getElementById('coordSearch').value.trim();
+  if (!input) return;
+  const match = input.match(/([\d.]+)[,\s]+([\d.]+)/);
+  if (!match) { alert('Format: lat, lon (z.B. 64.3409, 19.4433)'); return; }
+  const lat = parseFloat(match[1]), lon = parseFloat(match[2]);
+  if (isNaN(lat) || isNaN(lon)) { alert('Ungueltige Koordinaten'); return; }
+  map.setView([lat, lon], 15);
+  document.getElementById('coordSearch').value = '';
+}
+
+function openPDF() {
+  const id = document.getElementById('traktId').value.trim();
+  if (!id || !TRAKTE[id]) { alert('Bitte zuerst eine gueltige Trakt-ID eingeben'); return; }
+  window.open(`https://drive.google.com/file/d/${TRAKTE[id].pdfDrive}/view`, '_blank');
+}
+
+function showOverview() {
+  const allCoords = Object.values(TRAKTE).map(t => [t.lat, t.lon]);
+  allCoords.push([HOME_BASE.lat, HOME_BASE.lon]);
+  if (allCoords.length > 0) {
+    map.fitBounds(L.latLngBounds(allCoords).pad(0.1));
+  }
+}
+
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  const isMobile = window.innerWidth <= 768;
+
+  if (isMobile) {
+    sidebar.classList.toggle('mobile-open');
+    overlay.classList.toggle('active');
+  } else {
+    sidebar.classList.toggle('collapsed');
+  }
+}
+
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('mobile-open');
+  document.getElementById('sidebarOverlay').classList.remove('active');
+}
+
+// Datalist
+const datalist2 = document.getElementById('traktList2');
+for (const [id, info] of Object.entries(TRAKTE)) {
+  const opt = document.createElement('option');
+  opt.value = id;
+  opt.label = `${info.name} (${id})`;
+  datalist2.appendChild(opt);
+}
+
+function onTraktInput() {
+  const id = document.getElementById('traktId').value.trim();
+  const trakt = TRAKTE[id];
+  document.getElementById('traktName').textContent = trakt ? trakt.name : '';
+  if (trakt) {
+    selectedTraktId = id;
+    map.setView([trakt.lat, trakt.lon], 14);
+    traktMarkers[id].openPopup();
+    renderTractList();
+  }
+  updateOutput();
+}
+
+// ============================================================
+// INIT
+// ============================================================
+createAllMarkers();
+renderTractList();
+showOverview();
+</script>
+</body>
+</html>
